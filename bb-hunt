@@ -48,11 +48,12 @@ ${C}USAGE:${NC}
 
 ${C}COMMANDS:${NC}
     ${G}hunt${NC}        Full automated hunt (recon → scan → exploit → report)
-    ${G}recon${NC}       Reconnaissance only
+    ${G}recon${NC}       Reconnaissance only (works on Termux & Kali)
     ${G}scan${NC}        Vulnerability scanning
     ${G}exploit${NC}     Exploitation assistance
     ${G}report${NC}      Generate platform-ready report from findings
     ${G}validate${NC}    Validate POC and check report quality
+    ${G}analyze${NC}     AI analysis of recon results or findings
 
     ${Y}setup${NC}       Initial setup and configuration
     ${Y}status${NC}      Show active hunts and AI team status
@@ -76,8 +77,11 @@ ${C}EXAMPLES:${NC}
     # Full automated hunt
     bb-hunt hunt target.com -p hackerone --ai-team full
 
-    # Quick reconnaissance
-    bb-hunt recon target.com --quick
+    # Reconnaissance only (cross-platform)
+    bb-hunt recon target.com
+
+    # Analyze recon results with AI
+    bb-hunt analyze target.com
 
     # Generate report from findings
     bb-hunt report findings.txt -p bugcrowd -s high -t sqli
@@ -241,11 +245,39 @@ case ${1:-help} in
         execute_hunt "$TARGET"
         ;;
 
-    recon|scan|exploit|report|validate)
+    recon)
+        shift
+        TARGET=$1
+        [ -z "$TARGET" ] && error "Target required. Usage: bb-hunt recon <domain>"
+        info "Starting reconnaissance on: ${C}$TARGET${NC}"
+        bash "$TOOLKIT_DIR/automation/scripts/auto_recon.sh" "$TARGET"
+        ;;
+
+    scan|exploit|report|validate)
         CMD=$1
         shift
         info "Executing: $CMD $@"
         bash "$TOOLKIT_DIR/automation/workflows/${CMD}-workflow.sh" "$@"
+        ;;
+
+    analyze)
+        shift
+        TARGET=$1
+        [ -z "$TARGET" ] && error "Target or file required. Usage: bb-hunt analyze <target|file>"
+        if [ -f "$TARGET" ]; then
+            info "Analyzing file: ${C}$TARGET${NC}"
+            ai "Starting AI analysis..."
+            bash "$TOOLKIT_DIR/automation/scripts/ai-analyze.sh" "$TARGET" "analysis" "claude-local"
+        else
+            info "Analyzing target: ${C}$TARGET${NC}"
+            RECON_DIR="$TOOLKIT_DIR/recon/$TARGET"
+            if [ -d "$RECON_DIR" ]; then
+                ai "Analyzing recon results for $TARGET..."
+                bash "$TOOLKIT_DIR/automation/scripts/ai-analyze.sh" "$RECON_DIR" "recon" "claude-local"
+            else
+                error "No recon data found for $TARGET. Run: bb-hunt recon $TARGET"
+            fi
+        fi
         ;;
 
     setup)

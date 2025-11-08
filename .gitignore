@@ -41,7 +41,8 @@ ai-integration/context/*
 # Tools - Large binaries and dependencies
 tools/binaries/
 tools/wordlists/SecLists/
-tools/wordlists/*/
+!tools/wordlists/common.txt
+!tools/wordlists/subdomains.txt
 !tools/wordlists/.gitkeep
 !tools/custom-scripts/
 
