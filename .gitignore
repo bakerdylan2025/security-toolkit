@@ -1,0 +1,94 @@
+# Bug Bounty Toolkit - Git Ignore
+
+# Sensitive Data - NEVER commit these
+config/bb-config.conf
+*.key
+*.pem
+.env
+credentials.json
+api-keys.txt
+secrets/
+
+# Active Hunts - Contains sensitive target info
+hunts/*/
+targets/active/*/
+!targets/active/.gitkeep
+
+# Evidence - May contain sensitive screenshots/data
+evidence/screenshots/
+evidence/videos/
+evidence/network-captures/
+evidence/requests-responses/
+!evidence/.gitkeep
+
+# Scan Results - May contain sensitive findings
+scans/*/
+recon/*/
+!scans/.gitkeep
+!recon/.gitkeep
+
+# Reports - Draft reports may contain unreported vulns
+reports/drafts/
+reports/submitted/*
+!reports/templates/
+!reports/.gitkeep
+
+# AI Outputs - May contain sensitive analysis
+ai-integration/outputs/
+ai-integration/context/*
+!ai-integration/context/.gitkeep
+
+# Tools - Large binaries and dependencies
+tools/binaries/
+tools/wordlists/SecLists/
+tools/wordlists/*/
+!tools/wordlists/.gitkeep
+!tools/custom-scripts/
+
+# Temporary Files
+*.tmp
+*.log
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Burp Suite
+burp-projects/
+*.burp
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+venv/
+.pytest_cache/
+
+# Node
+node_modules/
+package-lock.json
+
+# IDE
+.vscode/
+.idea/
+*.sublime-*
+
+# Archived/Completed Hunts - Keep structure
+targets/completed/*/evidence/
+targets/completed/*/scans/
+targets/archived/
+
+# Private Notes
+notes/private/
+notes/unreported/
+
+# Collaboration - Sensitive team data
+collaboration/team-notes/*
+collaboration/communications/*
+
+# OS
+Thumbs.db
+desktop.ini
+
+# Keep directory structure
+!.gitkeep

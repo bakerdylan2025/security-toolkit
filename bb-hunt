@@ -1,0 +1,276 @@
+#!/bin/bash
+# Bug Bounty Hunt - Master Orchestrator
+# Ultimate automation: Target in → Valid report out
+
+set -e
+
+VERSION="1.0.0"
+TOOLKIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CONFIG_FILE="$TOOLKIT_DIR/config/bb-config.conf"
+
+# Load configuration
+if [ -f "$CONFIG_FILE" ]; then
+    source "$CONFIG_FILE"
+else
+    echo "⚠️  Configuration not found. Run: ./bb-hunt setup"
+    exit 1
+fi
+
+# Colors
+G='\033[0;32m' Y='\033[1;33m' R='\033[0;31m' B='\033[0;34m' M='\033[0;35m' C='\033[0;36m' NC='\033[0m'
+
+banner() {
+    cat << "EOF"
+╔══════════════════════════════════════════════════════════╗
+║  ██████╗ ██╗   ██╗ ██████╗     ██╗  ██╗██╗   ██╗███╗   ██╗████████╗
+║  ██╔══██╗██║   ██║██╔════╝     ██║  ██║██║   ██║████╗  ██║╚══██╔══╝
+║  ██████╔╝██║   ██║██║  ███╗    ███████║██║   ██║██╔██╗ ██║   ██║
+║  ██╔══██╗██║   ██║██║   ██║    ██╔══██║██║   ██║██║╚██╗██║   ██║
+║  ██████╔╝╚██████╔╝╚██████╔╝    ██║  ██║╚██████╔╝██║ ╚████║   ██║
+║  ╚═════╝  ╚═════╝  ╚═════╝     ╚═╝  ╚═╝ ╚═════╝ ╚═╝  ╚═══╝   ╚═╝
+╚══════════════════════════════════════════════════════════╝
+    AI-Powered Bug Bounty Automation | v${VERSION}
+EOF
+}
+
+log()   { echo -e "${G}[+]${NC} $1"; }
+info()  { echo -e "${B}[*]${NC} $1"; }
+warn()  { echo -e "${Y}[!]${NC} $1"; }
+error() { echo -e "${R}[-]${NC} $1"; exit 1; }
+ai()    { echo -e "${M}[AI]${NC} $1"; }
+
+show_help() {
+    banner
+    cat << EOF
+
+${C}USAGE:${NC}
+    bb-hunt <command> <target> [options]
+
+${C}COMMANDS:${NC}
+    ${G}hunt${NC}        Full automated hunt (recon → scan → exploit → report)
+    ${G}recon${NC}       Reconnaissance only
+    ${G}scan${NC}        Vulnerability scanning
+    ${G}exploit${NC}     Exploitation assistance
+    ${G}report${NC}      Generate platform-ready report from findings
+    ${G}validate${NC}    Validate POC and check report quality
+
+    ${Y}setup${NC}       Initial setup and configuration
+    ${Y}status${NC}      Show active hunts and AI team status
+    ${Y}config${NC}      Edit configuration
+
+${C}OPTIONS:${NC}
+    -p, --platform    Target platform (hackerone|bugcrowd|immunefi)
+    -s, --severity    Expected severity (critical|high|medium|low)
+    -t, --type        Vulnerability type (xss|sqli|ssrf|idor|...)
+    --ai-team         AI team config (full|lite|local|remote)
+    --quick           Quick scan (trade depth for speed)
+    --deep            Deep scan (thorough analysis, more tokens)
+
+${C}AI TEAM MODES:${NC}
+    ${M}full${NC}        All AI platforms (Termux Claude/Gemini + Kali Claude/Gemini + Web prep)
+    ${M}lite${NC}        Termux Claude only (fastest, lowest tokens)
+    ${M}local${NC}       Termux Claude + Gemini (balanced)
+    ${M}remote${NC}      Kali Claude + Gemini (uses Kali tools directly)
+
+${C}EXAMPLES:${NC}
+    # Full automated hunt
+    bb-hunt hunt target.com -p hackerone --ai-team full
+
+    # Quick reconnaissance
+    bb-hunt recon target.com --quick
+
+    # Generate report from findings
+    bb-hunt report findings.txt -p bugcrowd -s high -t sqli
+
+    # Validate POC before submission
+    bb-hunt validate report-draft.md
+
+    # Setup from scratch
+    bb-hunt setup
+
+${C}WORKFLOW:${NC}
+    1. You provide target → 2. AI team hunts → 3. Valid report ready to submit
+
+EOF
+}
+
+# AI Team Coordination
+coordinate_ai_team() {
+    local task=$1
+    local input=$2
+    local mode=${AI_TEAM_MODE:-full}
+
+    ai "Coordinating AI team (mode: $mode) for task: $task"
+
+    case $mode in
+        full)
+            ai "Deploying: Termux Claude, Termux Gemini, Kali Claude, Kali Gemini"
+            # Run all AIs in parallel, consolidate results
+            ;;
+        lite)
+            ai "Deploying: Termux Claude only"
+            # Use local Claude only
+            ;;
+        local)
+            ai "Deploying: Termux Claude + Gemini"
+            # Use both local AIs
+            ;;
+        remote)
+            ai "Deploying: Kali Claude + Gemini"
+            # Use Kali-based AIs
+            ;;
+    esac
+}
+
+# Token-Optimized Routing
+route_task() {
+    local task_type=$1
+    local complexity=$2
+
+    # Route tasks to most appropriate AI to minimize tokens
+    case $task_type in
+        quick-check|validation|yes-no)
+            # Use Gemini for quick, simple tasks (cheaper)
+            echo "gemini-local"
+            ;;
+        report-writing|complex-analysis)
+            # Use Claude for detailed work
+            echo "claude-local"
+            ;;
+        tool-execution|batch-processing)
+            # Use Kali-based for tool-heavy work
+            echo "kali-claude"
+            ;;
+        *)
+            echo "claude-local"
+            ;;
+    esac
+}
+
+# Master Hunt Function
+execute_hunt() {
+    local target=$1
+    local platform=${PLATFORM:-hackerone}
+    local timestamp=$(date +%Y%m%d_%H%M%S)
+
+    banner
+    log "Starting automated hunt on: ${C}$target${NC}"
+    log "Platform: ${Y}$platform${NC}"
+    log "AI Team: ${M}${AI_TEAM_MODE:-full}${NC}"
+
+    # Create hunt workspace
+    HUNT_DIR="$TOOLKIT_DIR/hunts/${target//[\/:]/_}_${timestamp}"
+    mkdir -p "$HUNT_DIR"/{recon,scans,findings,evidence,reports,ai-outputs}
+
+    cd "$HUNT_DIR"
+
+    # Phase 1: Reconnaissance
+    log "Phase 1: Reconnaissance"
+    info "Running subdomain enumeration..."
+    bash "$TOOLKIT_DIR/automation/workflows/recon-pipeline.sh" "$target" > recon/recon.log 2>&1 &
+    RECON_PID=$!
+
+    # Phase 2: AI Analysis of Recon
+    wait $RECON_PID
+    ai "Analyzing reconnaissance results..."
+    # Route to appropriate AI
+    AI_CHOICE=$(route_task "recon-analysis" "medium")
+    bash "$TOOLKIT_DIR/automation/scripts/ai-analyze.sh" recon/live-hosts.txt recon "$AI_CHOICE" > ai-outputs/recon-analysis.md
+
+    # Phase 3: Vulnerability Scanning (targets from AI analysis)
+    log "Phase 2: Vulnerability Scanning"
+    info "AI identified $(cat ai-outputs/priority-targets.txt 2>/dev/null | wc -l) priority targets"
+    bash "$TOOLKIT_DIR/automation/workflows/scan-pipeline.sh" ai-outputs/priority-targets.txt > scans/scan.log 2>&1 &
+    SCAN_PID=$!
+
+    # Phase 4: Finding Analysis
+    wait $SCAN_PID
+    ai "Analyzing findings for exploitability..."
+    AI_CHOICE=$(route_task "vuln-analysis" "high")
+    bash "$TOOLKIT_DIR/automation/scripts/ai-analyze.sh" scans/all-findings.txt exploit "$AI_CHOICE" > ai-outputs/exploitation-plan.md
+
+    # Phase 5: POC Generation & Validation
+    log "Phase 3: POC Generation"
+    bash "$TOOLKIT_DIR/automation/scripts/poc-generator.sh" ai-outputs/exploitation-plan.md > findings/poc.sh
+    bash findings/poc.sh > findings/poc-output.txt 2>&1
+
+    # Phase 6: Evidence Collection
+    log "Phase 4: Evidence Collection"
+    bash "$TOOLKIT_DIR/automation/scripts/collect-evidence.sh" findings/poc-output.txt evidence/
+
+    # Phase 7: Report Generation
+    log "Phase 5: Report Generation"
+    ai "Generating $platform-ready report..."
+    bash "$TOOLKIT_DIR/automation/scripts/report-generator.sh" \
+        --platform "$platform" \
+        --findings findings/poc-output.txt \
+        --evidence evidence/ \
+        --ai-team "${AI_TEAM_MODE:-full}" \
+        --output reports/final-report.md
+
+    # Phase 8: Validation
+    log "Phase 6: Report Validation"
+    ai "Validating report quality..."
+    bash "$TOOLKIT_DIR/automation/scripts/validate-report.sh" reports/final-report.md > reports/validation.txt
+
+    # Final Summary
+    echo ""
+    log "${G}╔════════════════════════════════════════════╗${NC}"
+    log "${G}║          HUNT COMPLETE!                    ║${NC}"
+    log "${G}╚════════════════════════════════════════════╝${NC}"
+    echo ""
+    info "Hunt Directory: ${C}$HUNT_DIR${NC}"
+    info "Final Report: ${G}$HUNT_DIR/reports/final-report.md${NC}"
+    info "Evidence: ${Y}$HUNT_DIR/evidence/${NC}"
+    info "Validation: ${B}$HUNT_DIR/reports/validation.txt${NC}"
+    echo ""
+
+    if grep -q "VALID" reports/validation.txt; then
+        log "${G}✓${NC} Report is ${G}VALID${NC} and ready for submission!"
+    else
+        warn "Report needs review. Check validation.txt for details."
+    fi
+}
+
+# Main Command Router
+case ${1:-help} in
+    hunt)
+        shift
+        TARGET=$1
+        [ -z "$TARGET" ] && error "Target required"
+        execute_hunt "$TARGET"
+        ;;
+
+    recon|scan|exploit|report|validate)
+        CMD=$1
+        shift
+        info "Executing: $CMD $@"
+        bash "$TOOLKIT_DIR/automation/workflows/${CMD}-workflow.sh" "$@"
+        ;;
+
+    setup)
+        bash "$TOOLKIT_DIR/setup.sh"
+        ;;
+
+    status)
+        info "Active Hunts:"
+        ls -lt "$TOOLKIT_DIR/hunts" 2>/dev/null | head -5
+        echo ""
+        info "AI Team Status:"
+        command -v claude >/dev/null && log "✓ Termux Claude available" || warn "✗ Termux Claude not found"
+        command -v gemini >/dev/null && log "✓ Termux Gemini available" || warn "✗ Termux Gemini not found"
+        ssh -q "${KALI_USER}@${KALI_HOST}" exit 2>/dev/null && log "✓ Kali connection OK" || warn "✗ Kali not reachable"
+        ;;
+
+    config)
+        ${EDITOR:-nano} "$CONFIG_FILE"
+        ;;
+
+    help|--help|-h|"")
+        show_help
+        ;;
+
+    *)
+        error "Unknown command: $1\nRun 'bb-hunt help' for usage"
+        ;;
+esac
